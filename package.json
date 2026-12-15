@@ -1,6 +1,6 @@
 {
   "name": "image-fft",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Convert images to the spectral (frequency) domain and back using the 2D FFT",
   "keywords": [
     "fft",
