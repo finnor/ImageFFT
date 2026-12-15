@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Image ⇄ Spectrum (2D FFT) Demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1115;
+        --surface: #181b21;
+        --surface-2: #20242c;
+        --border: #2c313a;
+        --text: #e8eaed;
+        --muted: #9aa0a6;
+        --accent: #7c9cff;
+        --accent-2: #c58cff;
+        --error: #ff6b6b;
+        --radius: 12px;
+        font-family:
+          'Inter',
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        accent-color: var(--accent);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(1200px 600px at 10% -10%, rgba(124, 156, 255, 0.12), transparent 60%),
+          radial-gradient(900px 500px at 110% 0%, rgba(197, 140, 255, 0.1), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      main {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 3rem;
+      }
+      header {
+        margin-bottom: 1.75rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: clamp(1.6rem, 3vw, 2.2rem);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      p.lead {
+        margin: 0;
+        max-width: 70ch;
+        color: var(--muted);
+      }
+      code {
+        padding: 0.1em 0.35em;
+        border-radius: 4px;
+        background: var(--surface-2);
+        font-size: 0.9em;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 1.25rem 2rem;
+        padding: 1.25rem 1.5rem;
+        margin-bottom: 1.5rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      }
+      fieldset {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+      }
+      legend {
+        padding: 0;
+        margin-bottom: 0.75rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .controls label {
+        display: flex;
+        gap: 0.6rem;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.9rem;
+      }
+      .controls label.inline {
+        justify-content: flex-start;
+      }
+      input[type='file'] {
+        flex: 1;
+        min-width: 0;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      input[type='file']::file-selector-button,
+      button,
+      select {
+        font: inherit;
+        font-size: 0.85rem;
+        padding: 0.4rem 0.8rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
+      }
+      input[type='file']::file-selector-button {
+        margin-right: 0.6rem;
+      }
+      input[type='file']::file-selector-button:hover,
+      button:hover:not(:disabled),
+      select:hover {
+        background: #2a2f39;
+        border-color: #3a4150;
+      }
+      input[type='checkbox'] {
+        width: 1rem;
+        height: 1rem;
+      }
+      input[type='range'] {
+        flex: 1;
+        min-width: 0;
+      }
+      #cutoffLabel {
+        min-width: 3ch;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .actions button {
+        flex: 1;
+        border-color: rgba(124, 156, 255, 0.35);
+        background: rgba(124, 156, 255, 0.1);
+        color: #c9d5ff;
+      }
+      .actions button:hover:not(:disabled) {
+        border-color: rgba(124, 156, 255, 0.6);
+        background: rgba(124, 156, 255, 0.18);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+      }
+      @media (min-width: 1100px) {
+        .grid {
+          grid-template-columns: repeat(4, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      figure {
+        margin: 0;
+        padding: 0.75rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        transition:
+          transform 0.15s,
+          border-color 0.15s;
+      }
+      figure:hover {
+        transform: translateY(-2px);
+        border-color: #3a4150;
+      }
+      figcaption {
+        display: flex;
+        align-items: baseline;
+        gap: 0.4rem;
+        margin-bottom: 0.6rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      figcaption small {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 8px;
+        background: repeating-conic-gradient(#1a1d23 0% 25%, #14161b 0% 50%) 50% / 16px 16px;
+        image-rendering: pixelated;
+      }
+      #status {
+        display: inline-block;
+        margin-top: 1.25rem;
+        padding: 0.35rem 0.8rem;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      #status:empty {
+        display: none;
+      }
+      #status.error {
+        color: var(--error);
+        border-color: rgba(255, 107, 107, 0.4);
+        background: rgba(255, 107, 107, 0.08);
+      }
+      .credit {
+        margin-top: 2rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+        font-size: 0.8rem;
+        color: #6f757d;
+      }
+      .credit a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Image ⇄ Spectrum (2D FFT)</h1>
+        <p class="lead">
+          Load an image to see its frequency spectrum. Apply a filter in the spectral domain, then
+          the inverse FFT rebuilds the image. You can also save the full spectrum as a lossless
+          <code>.spec</code> file and load it again later.
+        </p>
+      </header>
+
+      <section class="controls">
+        <fieldset>
+          <legend>Input</legend>
+          <label>Image <input type="file" id="imageInput" accept="image/*" /></label>
+          <label>Spectrum <input type="file" id="specInput" accept=".spec" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Processing</legend>
+          <label
+            >Max size
+            <select id="maxSize">
+              <option value="128">128 px</option>
+              <option value="256" selected>256 px</option>
+              <option value="512">512 px</option>
+              <option value="1024">1024 px</option>
+            </select>
+          </label>
+          <label class="inline"><input type="checkbox" id="gray" /> Grayscale</label>
+        </fieldset>
+        <fieldset>
+          <legend>Spectral filter</legend>
+          <label
+            >Filter
+            <select id="filterMode">
+              <option value="none">None</option>
+              <option value="lowpass">Low-pass</option>
+              <option value="highpass">High-pass</option>
+            </select>
+          </label>
+          <label
+            >Cutoff <input type="range" id="cutoff" min="1" max="100" value="15" />
+            <span id="cutoffLabel">15%</span></label
+          >
+        </fieldset>
+        <fieldset>
+          <legend>Export</legend>
+          <div class="actions">
+            <button id="downloadSpec" disabled>Download .spec</button>
+            <button id="downloadImage" disabled>Download image</button>
+          </div>
+        </fieldset>
+      </section>
+
+      <div class="grid">
+        <figure>
+          <figcaption>Original</figcaption>
+          <canvas id="original"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Log-magnitude <small>DC centered, filtered</small></figcaption>
+          <canvas id="magnitude"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Phase</figcaption>
+          <canvas id="phase"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Reconstructed <small>inverse FFT</small></figcaption>
+          <canvas id="reconstructed"></canvas>
+        </figure>
+      </div>
+
+      <div id="status"></div>
+      <p class="credit">
+        Default image: Vincent van Gogh, <em>The Starry Night</em> (1889), public domain, via
+        <a
+          href="https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg"
+          >Wikimedia Commons</a
+        >.
+      </p>
+    </main>
+
+    <script type="module" src="/demo/main.ts"></script>
+  </body>
+</html>
